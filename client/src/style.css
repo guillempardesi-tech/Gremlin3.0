@@ -1,0 +1,241 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a0a0f;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+#scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hit-marker {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  pointer-events: none;
+  z-index: 11;
+  opacity: 0;
+  background:
+    linear-gradient(45deg, transparent 45%, #ff3b3b 45%, #ff3b3b 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, #ff3b3b 45%, #ff3b3b 55%, transparent 55%);
+}
+
+#hit-marker.show {
+  animation: flash-marker 220ms ease-out;
+}
+
+@keyframes flash-marker {
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+#damage-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  background: radial-gradient(circle, transparent 55%, rgba(200, 0, 0, 0.45) 100%);
+  opacity: 0;
+}
+
+#damage-flash.show {
+  animation: flash-damage 400ms ease-out;
+}
+
+@keyframes flash-damage {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  color: #f2f2f2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+#health-bar {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  width: 220px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+#health-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #4caf50, #8bc34a);
+  transition: width 120ms ease-out, background-color 120ms ease-out;
+}
+
+#health-text {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+#kill-feed {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  font-size: 14px;
+}
+
+#kill-feed div {
+  background: rgba(0, 0, 0, 0.45);
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+#scoreboard {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 4px;
+  padding: 8px 12px;
+  min-width: 160px;
+}
+
+#scoreboard .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#scoreboard .me {
+  color: #ffd54f;
+}
+
+#status-message {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 28px;
+  font-weight: 700;
+  text-align: center;
+}
+
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #1a1a2e, #05050a);
+}
+
+#menu.hidden {
+  display: none;
+}
+
+#menu-panel {
+  background: rgba(20, 20, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 32px 40px;
+  text-align: center;
+  color: #f2f2f2;
+  max-width: 420px;
+}
+
+#menu-panel h1 {
+  margin-bottom: 12px;
+  font-size: 32px;
+  letter-spacing: 1px;
+}
+
+#menu-panel p {
+  margin-bottom: 16px;
+  opacity: 0.8;
+  font-size: 14px;
+}
+
+#name-input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  margin-bottom: 12px;
+}
+
+#play-button {
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 4px;
+  border: none;
+  background: #e63946;
+  color: white;
+  cursor: pointer;
+}
+
+#play-button:hover {
+  background: #ff4d5a;
+}
+
+#menu-error {
+  color: #ff8a80;
+  margin-top: 12px;
+  font-size: 13px;
+  min-height: 16px;
+}
