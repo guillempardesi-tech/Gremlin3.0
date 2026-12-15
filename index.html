@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gremlin — Speak Under Pressure</title>
+<style>
+  :root {
+    --bg: #0f1117; --panel: #181b24; --line: #2a2f3d; --text: #e8eaf0; --muted: #8b91a3;
+    --accent: #7c9cff; --good: #3ecf8e; --bad: #ff5d6c; --warn: #ffb84d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; }
+  main { width: 100%; max-width: 760px; padding: 32px 20px 60px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.5px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-bottom: 16px; }
+  .hidden { display: none !important; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer; font-weight: 600; }
+  .primary { background: var(--accent); color: #0b0d14; }
+  .primary:hover { filter: brightness(1.1); }
+  .ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+  .topic { font-size: 30px; font-weight: 700; margin: 0 0 14px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 5px 11px; border-radius: 999px; font-size: 14px; border: 1px solid var(--line); }
+  .chip.forbidden { color: var(--bad); border-color: rgba(255,93,108,.4); background: rgba(255,93,108,.08); }
+  .chip.hit { text-decoration: line-through; opacity: .6; }
+  .chip.bonus-done { color: var(--good); border-color: rgba(62,207,142,.4); }
+  .chip.bonus-missed { color: var(--muted); text-decoration: line-through; }
+  .hud { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 12px; align-items: stretch; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center; }
+  .stat .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .bonus-box { border-color: var(--good); }
+  .bonus-word { font-size: 30px; font-weight: 800; color: var(--good); }
+  .bonus-bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .bonus-bar div { height: 100%; background: var(--good); width: 100%; }
+  .timer-low { color: var(--bad); }
+  .transcript { min-height: 140px; font-size: 19px; line-height: 1.6; }
+  .transcript .w-forbidden { color: var(--bad); font-weight: 700; text-decoration: underline wavy; }
+  .transcript .w-bonus { color: var(--good); font-weight: 700; }
+  .transcript .w-filler { color: var(--warn); }
+  .transcript .interim { color: var(--muted); }
+  .flash { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 20px; border-radius: 10px; font-weight: 700; pointer-events: none; animation: pop 1s ease forwards; }
+  @keyframes pop { 0% { opacity: 0; transform: translate(-50%, -8px); } 15% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .grid4 .stat .big { font-size: 26px; }
+  .final-score { font-size: 64px; font-weight: 800; text-align: center; margin: 6px 0; }
+  .feedback li { margin-bottom: 6px; color: var(--muted); }
+  .feedback li b { color: var(--text); }
+  input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #11141c; color: var(--text); }
+  .rules li { margin-bottom: 6px; }
+  .mic { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); margin-right: 6px; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .warn { color: var(--warn); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  @media (max-width: 560px) { .hud { grid-template-columns: 1fr 1fr; } .hud .bonus-box { grid-column: span 2; order: -1; } .grid4 { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gremlin</h1>
+  <p class="sub">Talk about the topic for 30 seconds. Avoid the forbidden words. Use the bonus words.</p>
+
+  <!-- START SCREEN -->
+  <section id="start">
+    <div class="panel">
+      <div class="label">How to play</div>
+      <ul class="rules">
+        <li>You get a <b>topic</b> and <b>30 seconds</b> to talk about it.</li>
+        <li><b>+1</b> for every word you say (filler words don't count).</li>
+        <li><b>+10</b> for saying the <span style="color:var(--good)">bonus word</span> while it's on screen. A new one shows every 5 seconds.</li>
+        <li><b>−10</b> each time you say a <span style="color:var(--bad)">forbidden word</span>.</li>
+        <li><b>−3</b> for each filler word ("um", "uh", "like", "you know", "basically"…).</li>
+      </ul>
+      <p id="speechWarn" class="warn hidden">This browser has no built-in speech recognition, so you'll type instead of speaking. Open the page in Chrome, Edge or Safari to play by voice.</p>
+      <div class="row">
+        <button class="primary" id="startBtn">Start round</button>
+        <label class="row" style="gap:6px;color:var(--muted);font-size:14px"><input type="checkbox" id="typeMode"> Type instead of speaking</label>
+      </div>
+    </div>
+    <div class="panel" id="historyPanel">
+      <div class="label">Your best: <span id="bestScore">—</span></div>
+      <table id="historyTable"><thead><tr><th>Topic</th><th>Score</th><th>WPM</th><th>Bonus</th><th>Forbidden</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="game" class="hidden">
+    <div class="panel">
+      <div class="label">Topic</div>
+      <p class="topic" id="topic"></p>
+      <div class="label">Forbidden</div>
+      <div class="chips" id="forbidden"></div>
+    </div>
+    <div class="hud" style="margin-bottom:16px">
+      <div class="stat"><div class="label">Time</div><div class="big" id="timer">30</div></div>
+      <div class="stat bonus-box"><div class="label">Bonus word · +10</div><div class="bonus-word" id="bonusWord">—</div><div class="bonus-bar"><div id="bonusBar"></div></div></div>
+      <div class="stat"><div class="label">Score</div><div class="big" id="score">0</div></div>
+    </div>
+    <div class="panel">
+      <div class="label"><span class="mic" id="micDot"></span><span id="listenLabel">Listening…</span></div>
+      <div class="transcript" id="transcript"></div>
+      <input type="text" id="typeInput" class="hidden" placeholder="Type what you'd say, then press space…" autocomplete="off">
+    </div>
+    <div class="row"><button class="ghost" id="stopBtn">End early</button></div>
+  </section>
+
+  <!-- RESULTS SCREEN -->
+  <section id="results" class="hidden">
+    <div class="panel">
+      <div class="label" style="text-align:center">Final score</div>
+      <div class="final-score" id="finalScore">0</div>
+      <p style="text-align:center;color:var(--muted);margin:0 0 18px" id="bestNote"></p>
+      <div class="grid4">
+        <div class="stat"><div class="label">Words/min</div><div class="big" id="rWpm"></div></div>
+        <div class="stat"><div class="label">Bonus hits</div><div class="big" id="rBonus"></div></div>
+        <div class="stat"><div class="label">Forbidden</div><div class="big" id="rForbidden"></div></div>
+        <div class="stat"><div class="label">Fillers</div><div class="big" id="rFiller"></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="label">Coach notes</div>
+      <ul class="feedback" id="feedback"></ul>
+    </div>
+    <div class="panel">
+      <div class="label">Bonus words this round</div>
+      <div class="chips" id="rBonusList"></div>
+    </div>
+    <div class="panel">
+      <div class="label">What you said</div>
+      <div class="transcript" id="rTranscript"></div>
+    </div>
+    <div class="row"><button class="primary" id="againBtn">Play again</button><button class="ghost" id="homeBtn">Home</button></div>
+  </section>
+</main>
+
+<script>
+// ---------- CONTENT ----------
+// Each topic: forbidden words (the obvious ones) and a pool of bonus words that can be woven in.
+const TOPICS = [
+  { t: "Coffee", f: ["coffee", "drink", "morning", "caffeine", "cup"], b: ["ritual", "bitter", "ancient", "economy", "aroma", "addiction", "craft", "farmers", "steam", "community"] },
+  { t: "The Ocean", f: ["water", "sea", "fish", "blue", "waves"], b: ["mystery", "pressure", "silence", "trade", "storm", "horizon", "plastic", "tide", "explorers", "salt"] },
+  { t: "Social Media", f: ["phone", "app", "post", "likes", "instagram"], b: ["attention", "identity", "loneliness", "algorithm", "envy", "connection", "addiction", "influence", "privacy", "dopamine"] },
+  { t: "Your Hometown", f: ["town", "city", "grew", "home", "live"], b: ["nostalgia", "neighbors", "weather", "change", "smell", "secret", "bakery", "streets", "summer", "escape"] },
+  { t: "Learning a Language", f: ["language", "words", "speak", "grammar", "learn"], b: ["embarrassment", "music", "culture", "patience", "travel", "brain", "humor", "accent", "friendship", "confidence"] },
+  { t: "Artificial Intelligence", f: ["ai", "computer", "robot", "machine", "smart"], b: ["trust", "creativity", "jobs", "fear", "medicine", "bias", "future", "ethics", "art", "responsibility"] },
+  { t: "Sleep", f: ["sleep", "bed", "tired", "night", "dream"], b: ["memory", "ritual", "silence", "health", "phone", "coffee", "productivity", "darkness", "recovery", "routine"] },
+  { t: "Money", f: ["money", "cash", "rich", "dollars", "pay"], b: ["freedom", "anxiety", "trust", "time", "generosity", "power", "savings", "happiness", "risk", "family"] },
+  { t: "Friendship", f: ["friend", "friends", "together", "fun", "best"], b: ["loyalty", "distance", "honesty", "laughter", "conflict", "childhood", "growth", "trust", "support", "memories"] },
+  { t: "Space Exploration", f: ["space", "rocket", "moon", "nasa", "planet"], b: ["curiosity", "budget", "silence", "gravity", "risk", "humanity", "billionaires", "oxygen", "frontier", "patience"] },
+  { t: "Music", f: ["music", "song", "listen", "sound", "band"], b: ["emotion", "memory", "rhythm", "rebellion", "silence", "mathematics", "community", "dance", "childhood", "healing"] },
+  { t: "Cooking", f: ["cook", "food", "kitchen", "eat", "recipe"], b: ["patience", "grandmother", "chemistry", "culture", "failure", "sharing", "fire", "spice", "tradition", "love"] },
+  { t: "Public Speaking", f: ["speak", "talk", "speech", "audience", "nervous"], b: ["breath", "eye contact", "story", "pause", "confidence", "preparation", "humor", "silence", "posture", "practice"] },
+  { t: "Climate Change", f: ["climate", "warming", "planet", "carbon", "weather"], b: ["responsibility", "children", "economy", "hope", "forests", "politics", "innovation", "farming", "migration", "cities"] },
+  { t: "Video Games", f: ["game", "games", "play", "controller", "console"], b: ["story", "competition", "friendship", "art", "escape", "strategy", "failure", "community", "music", "patience"] },
+  { t: "Travel", f: ["travel", "trip", "plane", "vacation", "country"], b: ["perspective", "loneliness", "food", "language", "budget", "strangers", "home", "surprise", "photographs", "humility"] },
+  { t: "Exercise", f: ["exercise", "gym", "workout", "fit", "muscle"], b: ["discipline", "mood", "habit", "pain", "community", "sleep", "confidence", "routine", "nature", "longevity"] },
+  { t: "Books", f: ["book", "read", "reading", "pages", "story"], b: ["empathy", "escape", "library", "imagination", "silence", "childhood", "author", "ideas", "patience", "rain"] },
+  { t: "Dogs", f: ["dog", "puppy", "pet", "bark", "walk"], b: ["loyalty", "routine", "joy", "responsibility", "grief", "training", "trust", "morning", "children", "unconditional"] },
+  { t: "Leadership", f: ["leader", "lead", "boss", "team", "manage"], b: ["listening", "courage", "mistakes", "vision", "trust", "humility", "pressure", "decisions", "example", "kindness"] },
+  { t: "Rain", f: ["rain", "wet", "water", "umbrella", "clouds"], b: ["mood", "farmers", "smell", "cozy", "cities", "silence", "flood", "childhood", "music", "renewal"] },
+  { t: "Your Dream Job", f: ["job", "work", "career", "money", "dream"], b: ["purpose", "freedom", "people", "creativity", "travel", "impact", "risk", "mornings", "learning", "legacy"] },
+];
+
+const FILLERS = ["um", "uh", "erm", "er", "ah", "like", "basically", "literally", "you know", "i mean", "kind of", "sort of", "actually"];
+// "like" and "actually" are often legit; we still flag them because the game is about intentional speech.
+
+const ROUND_SECONDS = 30;
+const BONUS_INTERVAL = 5;
+const PTS = { word: 1, bonus: 10, forbidden: -10, filler: -3 };
+
+// ---------- HELPERS ----------
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Does word-sequence `tokens` contain phrase (supports multi-word and simple plural/-s/-ing variants for single words)
+function matchesAt(tokens, i, phrase) {
+  const p = phrase.split(" ");
+  if (p.length === 1) {
+    const w = tokens[i], base = p[0];
+    return w === base || w === base + "s" || w === base + "es" || w === base + "'s" || (base.length > 3 && (w === base + "ing" || w === base + "ed"));
+  }
+  for (let k = 0; k < p.length; k++) if (tokens[i + k] !== p[k]) return false;
+  return true;
+}
+function countPhrase(tokens, phrase) {
+  let n = 0; for (let i = 0; i < tokens.length; i++) if (matchesAt(tokens, i, phrase)) n++; return n;
+}
+
+// ---------- STATE ----------
+let S = null;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $("speechWarn").classList.remove("hidden"); $("typeMode").checked = true; $("typeMode").disabled = true; }
+
+// ---------- SCORING ----------
+// Score is recomputed from the full transcript each update (idempotent), plus bonus points
+// which are awarded at the moment the bonus word is heard while active.
+function analyze(text) {
+  const tokens = norm(text).split(" ").filter(Boolean);
+  // Mark each token as filler / forbidden / bonus / normal
+  const tags = new Array(tokens.length).fill("w");
+  let fillerCount = 0, forbiddenCount = 0;
+  const forbiddenHit = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    if (tags[i] !== "w") continue;
+    for (const f of S.topic.f) {
+      if (matchesAt(tokens, i, f)) { const len = f.split(" ").length; for (let k = 0; k < len; k++) tags[i + k] = "forbidden"; forbiddenCount++; forbiddenHit.add(f); break; }
+    }
+    if (tags[i] !== "w") continue;
+    for (const f of FILLERS) {
+      const p = f.split(" ");
+      if (p.every((w, k) => tokens[i + k] === w)) { for (let k = 0; k < p.length; k++) tags[i + k] = "filler"; fillerCount++; break; }
+    }
+  }
+  for (let i = 0; i < tokens.length; i++) {
+    if (tags[i] !== "w") continue;
+    for (const b of S.bonusHits) if (matchesAt(tokens, i, b)) { const len = b.split(" ").length; for (let k = 0; k < len; k++) tags[i + k] = "bonus"; }
+  }
+  const cleanWords = tags.filter(t => t === "w" || t === "bonus").length;
+  const score = cleanWords * PTS.word + S.bonusHits.size * PTS.bonus + forbiddenCount * PTS.forbidden + fillerCount * PTS.filler;
+  return { tokens, tags, cleanWords, fillerCount, forbiddenCount, forbiddenHit, score };
+}
+
+function renderTokens(a) {
+  return a.tokens.map((w, i) => {
+    const t = a.tags[i];
+    const cls = t === "forbidden" ? "w-forbidden" : t === "bonus" ? "w-bonus" : t === "filler" ? "w-filler" : "";
+    return cls ? `<span class="${cls}">${escapeHtml(w)}</span>` : escapeHtml(w);
+  }).join(" ");
+}
+
+let lastForbidden = 0;
+function update() {
+  const full = (S.finalText + " " + S.interimText).trim();
+  // Bonus check against the newest text (interim counts so it's responsive)
+  if (S.activeBonus && !S.bonusHits.has(S.activeBonus)) {
+    const toks = norm(full).split(" ");
+    const startIdx = S.activeBonusStartTokens;
+    for (let i = startIdx; i < toks.length; i++) {
+      if (matchesAt(toks, i, S.activeBonus)) { S.bonusHits.add(S.activeBonus); flash(`+${PTS.bonus} ${S.activeBonus}!`, "var(--good)"); markBonusDone(); break; }
+    }
+  }
+  const a = analyze(full);
+  S.analysis = a;
+  $("score").textContent = a.score;
+  if (a.forbiddenCount > lastForbidden) flash(`${PTS.forbidden} forbidden word!`, "var(--bad)");
+  lastForbidden = a.forbiddenCount;
+  document.querySelectorAll("#forbidden .chip").forEach(c => c.classList.toggle("hit", a.forbiddenHit.has(c.dataset.w)));
+  $("transcript").innerHTML = renderTokens(a) || `<span class="interim">Start talking…</span>`;
+}
+
+function flash(msg, color) {
+  const d = document.createElement("div");
+  d.className = "flash"; d.textContent = msg; d.style.top = (24 + document.querySelectorAll(".flash").length * 48) + "px"; d.style.background = color; d.style.color = "#0b0d14";
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1000);
+}
+function markBonusDone() { $("bonusWord").style.textDecoration = "line-through"; }
+
+// ---------- ROUND FLOW ----------
+function startRound() {
+  const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+  const typing = $("typeMode").checked || !SR;
+  S = { topic, typing, finalText: "", interimText: "", bonusHits: new Set(), bonusShown: [], bonusQueue: shuffle(topic.b),
+        activeBonus: null, activeBonusStartTokens: 0, timeLeft: ROUND_SECONDS, running: true, startedAt: Date.now(), analysis: null };
+  lastForbidden = 0;
+
+  $("topic").textContent = topic.t;
+  $("forbidden").innerHTML = topic.f.map(w => `<span class="chip forbidden" data-w="${w}">${w}</span>`).join("");
+  $("timer").textContent = ROUND_SECONDS; $("timer").classList.remove("timer-low");
+  $("score").textContent = "0";
+  show("game");
+
+  $("typeInput").classList.toggle("hidden", !typing);
+  $("listenLabel").textContent = typing ? "Typing mode" : "Listening…";
+  if (typing) { $("typeInput").value = ""; $("typeInput").focus(); } else startRecognition();
+
+  nextBonus();
+  update();
+  S.tick = setInterval(() => {
+    const elapsed = (Date.now() - S.startedAt) / 1000;
+    S.timeLeft = Math.max(0, ROUND_SECONDS - elapsed);
+    $("timer").textContent = Math.ceil(S.timeLeft);
+    $("timer").classList.toggle("timer-low", S.timeLeft <= 5);
+    const inSlot = elapsed % BONUS_INTERVAL;
+    $("bonusBar").style.width = (100 - (inSlot / BONUS_INTERVAL) * 100) + "%";
+    const slot = Math.floor(elapsed / BONUS_INTERVAL);
+    if (slot >= S.bonusShown.length && S.timeLeft > 0) nextBonus();
+    if (S.timeLeft <= 0) endRound();
+  }, 100);
+}
+
+function nextBonus() {
+  const w = S.bonusQueue[S.bonusShown.length % S.bonusQueue.length];
+  S.bonusShown.push(w);
+  S.activeBonus = w;
+  // Only words said from now on count for this bonus (slight look-back of 2 tokens for recognition lag)
+  const toks = norm(S.finalText + " " + S.interimText).split(" ").filter(Boolean);
+  S.activeBonusStartTokens = Math.max(0, toks.length - 2);
+  $("bonusWord").textContent = w;
+  $("bonusWord").style.textDecoration = "none";
+}
+
+let rec = null;
+function startRecognition() {
+  rec = new SR();
+  rec.lang = "en-US"; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) S.finalText += " " + r[0].transcript; else interim += " " + r[0].transcript;
+    }
+    S.interimText = interim;
+    update();
+  };
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      S.running = false; clearInterval(S.tick);
+      alert("Microphone access was blocked. Allow the mic for this page (or tick 'Type instead of speaking') and try again.");
+      show("start");
+    }
+  };
+  // Chrome stops after a pause; restart while the round is running.
+  rec.onend = () => { if (S && S.running) { S.finalText += " " + S.interimText; S.interimText = ""; try { rec.start(); } catch (_) {} } };
+  rec.start();
+}
+
+$("typeInput").addEventListener("input", e => {
+  // Treat everything typed as final text so it scores live.
+  S.finalText = e.target.value; S.interimText = ""; update();
+});
+
+function endRound() {
+  if (!S.running) return;
+  S.running = false; clearInterval(S.tick);
+  if (rec) { rec.onend = null; try { rec.stop(); } catch (_) {} rec = null; }
+  S.finalText += " " + S.interimText; S.interimText = "";
+  update();
+  showResults();
+}
+
+function showResults() {
+  const a = S.analysis;
+  const seconds = Math.max(5, Math.min(ROUND_SECONDS, (Date.now() - S.startedAt) / 1000));
+  const wpm = Math.round(a.tokens.length / seconds * 60);
+  const hist = JSON.parse(localStorage.getItem("gremlin_history") || "[]");
+  const best = hist.reduce((m, h) => Math.max(m, h.score), -Infinity);
+  const isBest = !hist.length || a.score > best;
+
+  $("finalScore").textContent = a.score;
+  $("bestNote").textContent = isBest ? "New personal best!" : `Personal best: ${best}`;
+  $("rWpm").textContent = wpm;
+  $("rBonus").textContent = `${S.bonusHits.size}/${S.bonusShown.length}`;
+  $("rForbidden").textContent = a.forbiddenCount;
+  $("rFiller").textContent = a.fillerCount;
+  $("rBonusList").innerHTML = S.bonusShown.map(w => `<span class="chip ${S.bonusHits.has(w) ? "bonus-done" : "bonus-missed"}">${w}</span>`).join("");
+  $("rTranscript").innerHTML = renderTokens(a) || `<span class="interim">Nothing was heard.</span>`;
+
+  // Coach notes
+  const notes = [];
+  const counts = {};
+  a.tokens.forEach((w, i) => { if (a.tags[i] === "w" && w.length > 3) counts[w] = (counts[w] || 0) + 1; });
+  const repeats = Object.entries(counts).filter(([, n]) => n >= 3).sort((x, y) => y[1] - x[1]).slice(0, 3);
+  if (wpm < 100) notes.push(`<b>Pace ${wpm} wpm:</b> a bit slow. Aim for 130–160 wpm: keep the next idea ready before the current one ends.`);
+  else if (wpm > 180) notes.push(`<b>Pace ${wpm} wpm:</b> very fast. Slow down slightly and use short pauses instead of rushing; clarity beats speed.`);
+  else notes.push(`<b>Pace ${wpm} wpm:</b> a clear, conversational pace. Good.`);
+  if (a.fillerCount) notes.push(`<b>${a.fillerCount} filler word${a.fillerCount > 1 ? "s" : ""}:</b> replace them with a silent pause. Silence sounds confident; "um" doesn't.`);
+  else if (a.tokens.length > 20) notes.push(`<b>No filler words.</b> That's intentional speech.`);
+  if (a.forbiddenCount) notes.push(`<b>Forbidden words slipped in ${a.forbiddenCount}×:</b> before starting, pick 2–3 substitutes for the obvious words.`);
+  const missed = S.bonusShown.length - S.bonusHits.size;
+  if (missed > 0) notes.push(`<b>Missed ${missed} bonus word${missed > 1 ? "s" : ""}:</b> try a bridge phrase like "which reminds me of…" to steer toward a new word.`);
+  if (repeats.length) notes.push(`<b>Repeated words:</b> ${repeats.map(([w, n]) => `"${w}" ×${n}`).join(", ")}. Varying vocabulary sounds more engaging.`);
+  $("feedback").innerHTML = notes.map(n => `<li>${n}</li>`).join("");
+
+  hist.unshift({ topic: S.topic.t, score: a.score, wpm, bonus: `${S.bonusHits.size}/${S.bonusShown.length}`, forbidden: a.forbiddenCount, at: Date.now() });
+  localStorage.setItem("gremlin_history", JSON.stringify(hist.slice(0, 50)));
+  show("results");
+}
+
+function renderHistory() {
+  const hist = JSON.parse(localStorage.getItem("gremlin_history") || "[]");
+  $("historyPanel").classList.toggle("hidden", !hist.length);
+  if (!hist.length) return;
+  $("bestScore").textContent = Math.max(...hist.map(h => h.score));
+  $("historyTable").querySelector("tbody").innerHTML = hist.slice(0, 8).map(h =>
+    `<tr><td>${escapeHtml(h.topic)}</td><td>${h.score}</td><td>${h.wpm}</td><td>${h.bonus}</td><td>${h.forbidden}</td></tr>`).join("");
+}
+
+function show(id) {
+  ["start", "game", "results"].forEach(s => $(s).classList.toggle("hidden", s !== id));
+  if (id === "start") renderHistory();
+}
+
+$("startBtn").onclick = startRound;
+$("againBtn").onclick = startRound;
+$("homeBtn").onclick = () => show("start");
+$("stopBtn").onclick = () => endRound();
+renderHistory();
+</script>
+</body>
+</html>
