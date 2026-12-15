@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gremlin — Speak Under Pressure</title>
-<meta name="claude:search" content="A 30-second speaking game for practising clear, confident speech. You talk about a random topic while avoiding forbidden words and working in a bonus word that changes every 5 seconds. Dark game screen with a timer, live transcript and score, then a results card with pace, filler words and coaching tips. Similar to Taboo or Just a Minute.">
+<meta name="claude:search" content="A 30-second speaking game for practising clear, confident speech. You talk about a random topic while avoiding forbidden words and working in a bonus word that changes every 6 seconds. Dark game screen with a timer, live transcript and score, then a results card with pace, filler words and coaching tips. Similar to Taboo or Just a Minute.">
 <style>
   :root {
     --bg: #0f1117; --panel: #181b24; --line: #2a2f3d; --text: #e8eaf0; --muted: #8b91a3;
@@ -58,6 +58,15 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 500; }
+  .typehud { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #11141c; border: 1px solid var(--good); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 15px; }
+  .typehud b { color: var(--good); font-size: 20px; }
+  .typehud .t { font-variant-numeric: tabular-nums; color: var(--muted); }
+  #typeInput { margin-bottom: 12px; }
+  .countdown { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(15,17,23,.72); z-index: 5; pointer-events: none; }
+  .countdown .n { font-size: 140px; font-weight: 800; color: var(--accent); line-height: 1; animation: cd 1s ease; }
+  .countdown .r { color: var(--muted); font-size: 18px; margin-top: 10px; }
+  @keyframes cd { from { transform: scale(1.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .countdown .n, .flash { animation: none; } }
   @media (max-width: 560px) { .hud { grid-template-columns: 1fr 1fr; } .hud .bonus-box { grid-column: span 2; order: -1; } .grid4 { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -73,7 +82,7 @@
       <ul class="rules">
         <li>You get a <b>topic</b> and <b>30 seconds</b> to talk about it.</li>
         <li><b>+1</b> for every word you say (filler words don't count).</li>
-        <li><b>+10</b> for saying the <span style="color:var(--good)">bonus word</span> while it's on screen. A new one shows every 5 seconds.</li>
+        <li><b>+10</b> for saying the <span style="color:var(--good)">bonus word</span> while it's on screen. A new one shows every 6 seconds.</li>
         <li><b>−10</b> each time you say a <span style="color:var(--bad)">forbidden word</span>.</li>
         <li><b>−3</b> for each filler word ("um", "uh", "like", "you know", "basically"…).</li>
       </ul>
@@ -105,14 +114,17 @@
     </div>
     <div class="panel">
       <div class="label"><span class="mic" id="micDot"></span><span id="listenLabel">Listening…</span></div>
-      <div class="transcript" id="transcript"></div>
       <button class="ghost hidden" id="resumeBtn" style="margin-bottom:10px">Tap to turn the mic back on</button>
-      <input type="text" id="typeInput" class="hidden" placeholder="Type what you'd say, then press space…" autocomplete="off">
+      <div class="typehud hidden" id="typeHud"><span>Bonus: <b id="tBonus">—</b></span><span class="t"><span id="tTime">30</span>s · <span id="tScore">0</span> pts</span></div>
+      <input type="text" id="typeInput" class="hidden" placeholder="Type what you'd say…" autocomplete="off" autocapitalize="off">
+      <div class="transcript" id="transcript"></div>
     </div>
     <div class="row"><button class="ghost" id="stopBtn">End early</button></div>
   </section>
 
   <!-- RESULTS SCREEN -->
+  <div class="countdown hidden" id="countdown"><div class="n" id="cdNum">3</div><div class="r">Get ready…</div></div>
+
   <section id="results" class="hidden">
     <div class="panel">
       <div class="label" style="text-align:center">Final score</div>
@@ -200,7 +212,8 @@ const FILLERS = ["um", "uh", "erm", "er", "ah", "like", "basically", "literally"
 // "like" and "actually" are often legit; we still flag them because the game is about intentional speech.
 
 const ROUND_SECONDS = 30;
-const BONUS_INTERVAL = 5;
+const COUNTDOWN = 3;
+const BONUS_INTERVAL = 6;
 const PTS = { word: 1, bonus: 10, forbidden: -10, filler: -3 };
 
 // ---------- HELPERS ----------
@@ -240,8 +253,8 @@ if (inClaude) {
   window.claude.use("dictation").then(d => {
     if (!d) return;
     DICT = d;
-    d.onPartial(({ text }) => { if (S && S.running && !S.typing) { S.interimText = text; update(); } });
-    d.onFinal(({ text }) => { if (S && S.running && !S.typing) { S.finalText += " " + text; S.interimText = ""; update(); } });
+    d.onPartial(({ text }) => { if (S && S.running && !S.typing && !S.counting) { S.interimText = text; update(); } });
+    d.onFinal(({ text }) => { if (S && S.running && !S.typing && !S.counting) { S.finalText += " " + text; S.interimText = ""; update(); } });
     d.onState(({ state }) => {
       if (!S || !S.running || S.typing) return;
       const listening = state === "listening";
@@ -264,7 +277,7 @@ function dictStart() {
 function switchToTyping(note) {
   S.typing = true;
   $("resumeBtn").classList.add("hidden");
-  $("typeInput").classList.remove("hidden");
+  $("typeInput").classList.remove("hidden"); $("typeHud").classList.remove("hidden"); $("typeInput").disabled = !!S.counting;
   $("typeInput").value = S.finalText.trim(); $("typeInput").focus();
   $("listenLabel").textContent = note || "Typing mode";
 }
@@ -319,7 +332,7 @@ function update() {
   }
   const a = analyze(full);
   S.analysis = a;
-  $("score").textContent = a.score;
+  $("score").textContent = a.score; $("tScore").textContent = a.score;
   if (a.forbiddenCount > lastForbidden) flash(`${PTS.forbidden} forbidden word!`, "var(--bad)");
   lastForbidden = a.forbiddenCount;
   document.querySelectorAll("#forbidden .chip").forEach(c => c.classList.toggle("hit", a.forbiddenHit.has(c.dataset.w)));
@@ -331,7 +344,7 @@ function flash(msg, color) {
   d.className = "flash"; d.textContent = msg; d.style.top = (24 + document.querySelectorAll(".flash").length * 48) + "px"; d.style.background = color; d.style.color = "#0b0d14";
   document.body.appendChild(d); setTimeout(() => d.remove(), 1000);
 }
-function markBonusDone() { $("bonusWord").style.textDecoration = "line-through"; }
+function markBonusDone() { $("bonusWord").style.textDecoration = "line-through"; $("tBonus").style.textDecoration = "line-through"; }
 
 // ---------- ROUND FLOW ----------
 function startRound() {
@@ -342,7 +355,7 @@ function startRound() {
   const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
   const typing = $("typeMode").checked || (!useDict && !voiceReady);
   S = { topic, typing, finalText: "", interimText: "", bonusHits: new Set(), bonusShown: [], bonusQueue: shuffle(topic.b),
-        activeBonus: null, activeBonusStartTokens: 0, timeLeft: ROUND_SECONDS, running: true, startedAt: Date.now(), analysis: null, dict: useDict };
+        activeBonus: null, activeBonusStartTokens: 0, timeLeft: ROUND_SECONDS, running: true, counting: true, startedAt: Date.now(), analysis: null, dict: useDict };
   lastForbidden = 0;
 
   $("topic").textContent = topic.t;
@@ -352,16 +365,42 @@ function startRound() {
   show("game");
 
   $("typeInput").classList.toggle("hidden", !typing);
+  $("typeHud").classList.toggle("hidden", !typing);
   $("resumeBtn").classList.add("hidden");
-  $("listenLabel").textContent = typing ? "Typing mode" : "Listening…";
-  if (typing) { $("typeInput").value = ""; $("typeInput").focus(); } else if (!useDict) startRecognition();
+  $("listenLabel").textContent = "Get ready…";
+  $("typeInput").value = ""; $("typeInput").disabled = true;
+  $("bonusWord").textContent = "—"; $("tBonus").textContent = "—"; $("tTime").textContent = ROUND_SECONDS; $("tScore").textContent = "0";
+  $("bonusBar").style.width = "100%";
+  $("transcript").innerHTML = `<span class="interim">Read the topic and forbidden words…</span>`;
+  window.scrollTo(0, 0);
 
+  // 3-2-1 countdown before the clock starts
+  const round = S;
+  let n = COUNTDOWN;
+  const showN = () => { $("cdNum").textContent = n; $("cdNum").style.animation = "none"; void $("cdNum").offsetWidth; $("cdNum").style.animation = ""; };
+  $("countdown").classList.remove("hidden"); showN();
+  S.cd = setInterval(() => {
+    if (S !== round || !S.running) { clearInterval(round.cd); return; }
+    n--;
+    if (n > 0) { showN(); return; }
+    clearInterval(S.cd);
+    $("countdown").classList.add("hidden");
+    beginTalking();
+  }, 1000);
+}
+
+function beginTalking() {
+  S.counting = false;
+  S.finalText = ""; S.interimText = "";
+  S.startedAt = Date.now();
+  $("listenLabel").textContent = S.typing ? "Typing mode" : "Listening…";
+  if (S.typing) { $("typeInput").disabled = false; $("typeInput").focus(); } else if (!S.dict) startRecognition();
   nextBonus();
   update();
   S.tick = setInterval(() => {
     const elapsed = (Date.now() - S.startedAt) / 1000;
     S.timeLeft = Math.max(0, ROUND_SECONDS - elapsed);
-    $("timer").textContent = Math.ceil(S.timeLeft);
+    $("timer").textContent = Math.ceil(S.timeLeft); $("tTime").textContent = Math.ceil(S.timeLeft);
     $("timer").classList.toggle("timer-low", S.timeLeft <= 5);
     const inSlot = elapsed % BONUS_INTERVAL;
     $("bonusBar").style.width = (100 - (inSlot / BONUS_INTERVAL) * 100) + "%";
@@ -378,8 +417,8 @@ function nextBonus() {
   // Only words said from now on count for this bonus (slight look-back of 2 tokens for recognition lag)
   const toks = norm(S.finalText + " " + S.interimText).split(" ").filter(Boolean);
   S.activeBonusStartTokens = Math.max(0, toks.length - 2);
-  $("bonusWord").textContent = w;
-  $("bonusWord").style.textDecoration = "none";
+  $("bonusWord").textContent = w; $("tBonus").textContent = w;
+  $("bonusWord").style.textDecoration = "none"; $("tBonus").style.textDecoration = "none";
 }
 
 let rec = null;
@@ -413,6 +452,7 @@ $("typeInput").addEventListener("input", e => {
 
 function endRound() {
   if (!S.running) return;
+  if (S.counting) { clearInterval(S.cd); $("countdown").classList.add("hidden"); S.running = false; if (S.dict && DICT) DICT.stop().catch(() => {}); show("start"); return; }
   clearInterval(S.tick);
   if (rec) { rec.onend = null; try { rec.stop(); } catch (_) {} rec = null; }
   const finish = () => { S.running = false; S.finalText += " " + S.interimText; S.interimText = ""; update(); showResults(); };
