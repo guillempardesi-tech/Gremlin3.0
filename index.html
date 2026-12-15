@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gremlin — Speak Under Pressure</title>
+<meta name="claude:search" content="A 30-second speaking game for practising clear, confident speech. You talk about a random topic while avoiding forbidden words and working in a bonus word that changes every 5 seconds. Dark game screen with a timer, live transcript and score, then a results card with pace, filler words and coaching tips. Similar to Taboo or Just a Minute.">
 <style>
   :root {
     --bg: #0f1117; --panel: #181b24; --line: #2a2f3d; --text: #e8eaf0; --muted: #8b91a3;
@@ -76,7 +77,8 @@
         <li><b>−10</b> each time you say a <span style="color:var(--bad)">forbidden word</span>.</li>
         <li><b>−3</b> for each filler word ("um", "uh", "like", "you know", "basically"…).</li>
       </ul>
-      <p id="speechWarn" class="warn hidden">This browser has no built-in speech recognition, so you'll type instead of speaking. Open the page in Chrome, Edge or Safari to play by voice.</p>
+      <p id="speechWarn" class="warn hidden">Voice isn't available in this browser or app, so you'll type instead of speaking. For voice, open this page in Chrome (on a computer or an Android phone).</p>
+      <p id="msg" class="warn hidden"></p>
       <div class="row">
         <button class="primary" id="startBtn">Start round</button>
         <label class="row" style="gap:6px;color:var(--muted);font-size:14px"><input type="checkbox" id="typeMode"> Type instead of speaking</label>
@@ -104,6 +106,7 @@
     <div class="panel">
       <div class="label"><span class="mic" id="micDot"></span><span id="listenLabel">Listening…</span></div>
       <div class="transcript" id="transcript"></div>
+      <button class="ghost hidden" id="resumeBtn" style="margin-bottom:10px">Tap to turn the mic back on</button>
       <input type="text" id="typeInput" class="hidden" placeholder="Type what you'd say, then press space…" autocomplete="off">
     </div>
     <div class="row"><button class="ghost" id="stopBtn">End early</button></div>
@@ -163,6 +166,33 @@ const TOPICS = [
   { t: "Dogs", f: ["dog", "puppy", "pet", "bark", "walk"], b: ["loyalty", "routine", "joy", "responsibility", "grief", "training", "trust", "morning", "children", "unconditional"] },
   { t: "Leadership", f: ["leader", "lead", "boss", "team", "manage"], b: ["listening", "courage", "mistakes", "vision", "trust", "humility", "pressure", "decisions", "example", "kindness"] },
   { t: "Rain", f: ["rain", "wet", "water", "umbrella", "clouds"], b: ["mood", "farmers", "smell", "cozy", "cities", "silence", "flood", "childhood", "music", "renewal"] },
+  { t: "Pizza", f: ["pizza", "cheese", "slice", "italy", "tomato"], b: ["argument", "friday", "oven", "tradition", "delivery", "simplicity", "pineapple", "craving", "family", "midnight"] },
+  { t: "Superpowers", f: ["power", "fly", "hero", "strong", "invisible"], b: ["responsibility", "loneliness", "fear", "childhood", "temptation", "justice", "secret", "price", "fame", "choice"] },
+  { t: "School", f: ["school", "teacher", "class", "students", "homework"], b: ["friendship", "boredom", "curiosity", "pressure", "lunch", "rules", "freedom", "exams", "mentor", "future"] },
+  { t: "Smartphones", f: ["phone", "screen", "apps", "call", "text"], b: ["habit", "freedom", "privacy", "photographs", "boredom", "maps", "addiction", "attention", "camera", "family"] },
+  { t: "Football", f: ["football", "soccer", "ball", "goal", "team"], b: ["passion", "rivalry", "childhood", "money", "tactics", "fans", "heartbreak", "chant", "pressure", "community"] },
+  { t: "Mountains", f: ["mountain", "climb", "high", "snow", "peak"], b: ["silence", "danger", "patience", "view", "breath", "legend", "village", "humility", "clouds", "achievement"] },
+  { t: "Movies", f: ["movie", "film", "watch", "cinema", "actor"], b: ["escape", "popcorn", "director", "tears", "memory", "music", "darkness", "story", "villain", "friday"] },
+  { t: "Happiness", f: ["happy", "joy", "smile", "good", "feel"], b: ["gratitude", "money", "friends", "simplicity", "habit", "sunlight", "purpose", "comparison", "health", "moments"] },
+  { t: "Fear", f: ["fear", "scared", "afraid", "scary", "nervous"], b: ["courage", "childhood", "spiders", "growth", "darkness", "failure", "instinct", "breath", "unknown", "adventure"] },
+  { t: "Cars", f: ["car", "drive", "road", "engine", "wheels"], b: ["freedom", "traffic", "status", "music", "pollution", "electric", "teenager", "accident", "road trip", "maintenance"] },
+  { t: "Holidays", f: ["holiday", "christmas", "gift", "presents", "celebrate"], b: ["family", "tradition", "food", "stress", "memories", "lights", "generosity", "travel", "nostalgia", "budget"] },
+  { t: "The Internet", f: ["internet", "online", "web", "website", "google"], b: ["knowledge", "anonymity", "memes", "privacy", "connection", "misinformation", "shopping", "community", "attention", "revolution"] },
+  { t: "Time", f: ["time", "clock", "hours", "minutes", "late"], b: ["regret", "patience", "youth", "deadline", "memory", "routine", "waiting", "priorities", "aging", "moment"] },
+  { t: "Fashion", f: ["clothes", "fashion", "wear", "style", "shirt"], b: ["identity", "confidence", "waste", "trends", "culture", "comfort", "rebellion", "money", "color", "influence"] },
+  { t: "Cats", f: ["cat", "kitten", "pet", "meow", "fur"], b: ["independence", "mystery", "internet", "hunting", "comfort", "attitude", "egypt", "nap", "curiosity", "trust"] },
+  { t: "Chocolate", f: ["chocolate", "sweet", "sugar", "candy", "cocoa"], b: ["guilt", "gift", "comfort", "farmers", "history", "craving", "valentine", "luxury", "childhood", "science"] },
+  { t: "Honesty", f: ["honest", "truth", "lie", "lying", "trust"], b: ["courage", "friendship", "consequences", "kindness", "politics", "children", "reputation", "silence", "relief", "respect"] },
+  { t: "Cities at Night", f: ["night", "city", "lights", "dark", "streets"], b: ["loneliness", "music", "danger", "freedom", "taxi", "neon", "conversations", "food", "silence", "secrets"] },
+  { t: "Gardening", f: ["garden", "plants", "flowers", "grow", "soil"], b: ["patience", "seasons", "therapy", "insects", "grandmother", "failure", "harvest", "sunlight", "routine", "pride"] },
+  { t: "Breakfast", f: ["breakfast", "eat", "morning", "eggs", "food"], b: ["routine", "family", "rush", "energy", "culture", "coffee", "luxury", "weekend", "habit", "silence"] },
+  { t: "Heroes", f: ["hero", "brave", "save", "superhero", "rescue"], b: ["ordinary", "sacrifice", "nurses", "parents", "myth", "courage", "humility", "teacher", "history", "kindness"] },
+  { t: "Winning and Losing", f: ["win", "lose", "winner", "loser", "victory"], b: ["character", "pride", "practice", "luck", "grace", "pressure", "lesson", "rivalry", "tears", "growth"] },
+  { t: "Robots", f: ["robot", "machine", "metal", "ai", "computer"], b: ["factories", "fear", "companionship", "jobs", "science fiction", "surgery", "loneliness", "precision", "future", "rights"] },
+  { t: "The Weekend", f: ["weekend", "saturday", "sunday", "relax", "free"], b: ["chores", "friends", "sleep", "adventure", "guilt", "family", "brunch", "boredom", "hobbies", "monday"] },
+  { t: "Art", f: ["art", "paint", "painting", "artist", "museum"], b: ["emotion", "money", "children", "rebellion", "beauty", "history", "mistakes", "color", "meaning", "silence"] },
+  { t: "Birthdays", f: ["birthday", "cake", "party", "age", "old"], b: ["candles", "friends", "reflection", "surprise", "childhood", "gifts", "aging", "tradition", "wishes", "family"] },
+  { t: "First Impressions", f: ["first", "impression", "meet", "judge", "look"], b: ["handshake", "confidence", "clothes", "smile", "interview", "voice", "bias", "eye contact", "second chances", "posture"] },
   { t: "Your Dream Job", f: ["job", "work", "career", "money", "dream"], b: ["purpose", "freedom", "people", "creativity", "travel", "impact", "risk", "mornings", "learning", "legacy"] },
 ];
 
@@ -196,7 +226,48 @@ function countPhrase(tokens, phrase) {
 // ---------- STATE ----------
 let S = null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) { $("speechWarn").classList.remove("hidden"); $("typeMode").checked = true; $("typeMode").disabled = true; }
+const inClaude = !!(window.claude && window.claude.use);
+let DICT = null;           // Claude dictation (when hosted as a claude.ai page)
+let voiceReady = !inClaude && !!SR;
+function refreshMode() {
+  const can = !!DICT || voiceReady;
+  $("speechWarn").classList.toggle("hidden", can);
+  $("typeMode").disabled = !can;
+  if (!can) $("typeMode").checked = true;
+}
+refreshMode();
+if (inClaude) {
+  window.claude.use("dictation").then(d => {
+    if (!d) return;
+    DICT = d;
+    d.onPartial(({ text }) => { if (S && S.running && !S.typing) { S.interimText = text; update(); } });
+    d.onFinal(({ text }) => { if (S && S.running && !S.typing) { S.finalText += " " + text; S.interimText = ""; update(); } });
+    d.onState(({ state }) => {
+      if (!S || !S.running || S.typing) return;
+      const listening = state === "listening";
+      $("resumeBtn").classList.toggle("hidden", listening);
+      $("listenLabel").textContent = listening ? "Listening…" : "Mic paused";
+    });
+    $("typeMode").checked = false;
+    refreshMode();
+  }).catch(() => {});
+}
+function showMsg(t) { $("msg").textContent = t; $("msg").classList.toggle("hidden", !t); }
+function dictStart() {
+  DICT.start().catch(err => {
+    const code = (err && (err.code || err.message || err)) + "";
+    if (!S || !S.running) return;
+    if (code.includes("not_granted")) { DICT = null; refreshMode(); }
+    switchToTyping("Microphone not available, so you're typing this round instead.");
+  });
+}
+function switchToTyping(note) {
+  S.typing = true;
+  $("resumeBtn").classList.add("hidden");
+  $("typeInput").classList.remove("hidden");
+  $("typeInput").value = S.finalText.trim(); $("typeInput").focus();
+  $("listenLabel").textContent = note || "Typing mode";
+}
 
 // ---------- SCORING ----------
 // Score is recomputed from the full transcript each update (idempotent), plus bonus points
@@ -264,10 +335,14 @@ function markBonusDone() { $("bonusWord").style.textDecoration = "line-through";
 
 // ---------- ROUND FLOW ----------
 function startRound() {
+  showMsg("");
+  // Dictation must start directly inside the click, before anything else.
+  const useDict = !!DICT && !$("typeMode").checked;
+  if (useDict) { S = { running: true, typing: false, finalText: "", interimText: "" }; dictStart(); }
   const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
-  const typing = $("typeMode").checked || !SR;
+  const typing = $("typeMode").checked || (!useDict && !voiceReady);
   S = { topic, typing, finalText: "", interimText: "", bonusHits: new Set(), bonusShown: [], bonusQueue: shuffle(topic.b),
-        activeBonus: null, activeBonusStartTokens: 0, timeLeft: ROUND_SECONDS, running: true, startedAt: Date.now(), analysis: null };
+        activeBonus: null, activeBonusStartTokens: 0, timeLeft: ROUND_SECONDS, running: true, startedAt: Date.now(), analysis: null, dict: useDict };
   lastForbidden = 0;
 
   $("topic").textContent = topic.t;
@@ -277,8 +352,9 @@ function startRound() {
   show("game");
 
   $("typeInput").classList.toggle("hidden", !typing);
+  $("resumeBtn").classList.add("hidden");
   $("listenLabel").textContent = typing ? "Typing mode" : "Listening…";
-  if (typing) { $("typeInput").value = ""; $("typeInput").focus(); } else startRecognition();
+  if (typing) { $("typeInput").value = ""; $("typeInput").focus(); } else if (!useDict) startRecognition();
 
   nextBonus();
   update();
@@ -291,7 +367,7 @@ function startRound() {
     $("bonusBar").style.width = (100 - (inSlot / BONUS_INTERVAL) * 100) + "%";
     const slot = Math.floor(elapsed / BONUS_INTERVAL);
     if (slot >= S.bonusShown.length && S.timeLeft > 0) nextBonus();
-    if (S.timeLeft <= 0) endRound();
+    if (S.timeLeft <= 0) { clearInterval(S.tick); endRound(); }
   }, 100);
 }
 
@@ -321,9 +397,8 @@ function startRecognition() {
   };
   rec.onerror = e => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      S.running = false; clearInterval(S.tick);
-      alert("Microphone access was blocked. Allow the mic for this page (or tick 'Type instead of speaking') and try again.");
-      show("start");
+      voiceReady = false; refreshMode();
+      switchToTyping("Microphone blocked, so you're typing this round. Allow the mic in your browser to play by voice.");
     }
   };
   // Chrome stops after a pause; restart while the round is running.
@@ -338,18 +413,22 @@ $("typeInput").addEventListener("input", e => {
 
 function endRound() {
   if (!S.running) return;
-  S.running = false; clearInterval(S.tick);
+  clearInterval(S.tick);
   if (rec) { rec.onend = null; try { rec.stop(); } catch (_) {} rec = null; }
-  S.finalText += " " + S.interimText; S.interimText = "";
-  update();
-  showResults();
+  const finish = () => { S.running = false; S.finalText += " " + S.interimText; S.interimText = ""; update(); showResults(); };
+  if (S.dict && DICT && !S.typing) {
+    // Wait (briefly) for the last words, then score.
+    S.timeLeft = 0; $("listenLabel").textContent = "Finishing…";
+    let done = false; const once = () => { if (!done) { done = true; finish(); } };
+    DICT.stop().then(once, once); setTimeout(once, 2500);
+  } else finish();
 }
 
 function showResults() {
   const a = S.analysis;
   const seconds = Math.max(5, Math.min(ROUND_SECONDS, (Date.now() - S.startedAt) / 1000));
   const wpm = Math.round(a.tokens.length / seconds * 60);
-  const hist = JSON.parse(localStorage.getItem("gremlin_history") || "[]");
+  const hist = loadHist();
   const best = hist.reduce((m, h) => Math.max(m, h.score), -Infinity);
   const isBest = !hist.length || a.score > best;
 
@@ -379,12 +458,13 @@ function showResults() {
   $("feedback").innerHTML = notes.map(n => `<li>${n}</li>`).join("");
 
   hist.unshift({ topic: S.topic.t, score: a.score, wpm, bonus: `${S.bonusHits.size}/${S.bonusShown.length}`, forbidden: a.forbiddenCount, at: Date.now() });
-  localStorage.setItem("gremlin_history", JSON.stringify(hist.slice(0, 50)));
+  try { localStorage.setItem("gremlin_history", JSON.stringify(hist.slice(0, 50))); } catch (_) {}
   show("results");
 }
 
+function loadHist() { try { return JSON.parse(localStorage.getItem("gremlin_history") || "[]"); } catch (_) { return []; } }
 function renderHistory() {
-  const hist = JSON.parse(localStorage.getItem("gremlin_history") || "[]");
+  const hist = loadHist();
   $("historyPanel").classList.toggle("hidden", !hist.length);
   if (!hist.length) return;
   $("bestScore").textContent = Math.max(...hist.map(h => h.score));
@@ -401,6 +481,7 @@ $("startBtn").onclick = startRound;
 $("againBtn").onclick = startRound;
 $("homeBtn").onclick = () => show("start");
 $("stopBtn").onclick = () => endRound();
+$("resumeBtn").onclick = () => { if (DICT && S && S.running) dictStart(); };
 renderHistory();
 </script>
 </body>
